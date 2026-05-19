@@ -1,22 +1,64 @@
 module CoarseGraining
 
 using Statistics: Statistics
+using BlockwiseStatisticalReductions: BlockwiseStatisticalReductions
 
+# Scalar-loop implementations (baseline, for comparison/debugging)
+export cg_2x2_horizontal_scalar, cg_2x_vertical_scalar, cg_horizontal_factor_scalar,
+    cg_horizontal_product_factor_scalar, compute_covariance_scalar, cg_horizontal_variance_scalar
+
+# Optimized functions (default, use BlockwiseStatisticalReductions)
 export cg_2x2_horizontal, cg_2x_vertical, cg_horizontal_factor, cg_horizontal_product_factor, compute_covariance,
-    compute_z_coarsening_scheme, identify_empty_z_levels, identify_empty_z_levels_from_ql_qi, build_z_level_keep_mask, apply_z_level_mask_to_field, build_z_profile_after_mask
+    compute_z_coarsening_scheme, identify_empty_z_levels, identify_empty_z_levels_from_ql_qi,
+    build_z_level_keep_mask, apply_z_level_mask_to_field, build_z_profile_after_mask,
+    cg_horizontal_variance, cg_product_moments
+
+# Configuration
+const USE_BSR_DEFAULT = Ref(true)  # Toggle between BSR (optimized) and scalar-loop (baseline) implementations
+
+"""
+    set_use_bsr_default!(value::Bool)
+
+Toggle whether to use BlockwiseStatisticalReductions (BSR) as the default
+implementation for coarse-graining operations. When `true` (default), the
+optimized BSR kernels are used. When `false`, scalar-loop baseline implementations
+are used.
+
+Set to `false` to debug, compare against the baseline, or when BSR is unavailable.
+"""
+function set_use_bsr_default!(value::Bool)
+    USE_BSR_DEFAULT[] = value
+    return nothing
+end
 
 """
     cg_2x2_horizontal(field::AbstractArray{T, 3}) where T
 
 Reduces a 3D field horizontally by evaluating the exact mean over non-overlapping `2x2` blocks.
-Drops the final row or column if the horizontal dimensions are odd.
-Returns a new array of size `(nx ÷ 2, ny ÷ 2, nz)`.
+Uses BlockwiseStatisticalReductions for optimized computation by default.
+
+To use the scalar-loop implementation (baseline for comparison), call `cg_2x2_horizontal_scalar`
+or set `CoarseGraining.set_use_bsr_default!(false)`.
 """
 function cg_2x2_horizontal(field::AbstractArray{T, 3}) where T
+    if USE_BSR_DEFAULT[]
+        return _cg_2x2_horizontal_bsr(field)
+    else
+        return cg_2x2_horizontal_scalar(field)
+    end
+end
+
+"""
+    cg_2x2_horizontal_scalar(field::AbstractArray{T, 3}) where T
+
+Scalar-loop baseline implementation using manual accumulation.
+Use for debugging, comparison against optimized BSR kernels, or when BSR is unavailable.
+"""
+function cg_2x2_horizontal_scalar(field::AbstractArray{T, 3}) where T
     nx, ny, nz = size(field)
     nxc = div(nx, 2)
     nyc = div(ny, 2)
-    
+
     coarse = similar(field, nxc, nyc, nz)
     @inbounds for k in 1:nz
         for j in 1:nyc
@@ -24,9 +66,9 @@ function cg_2x2_horizontal(field::AbstractArray{T, 3}) where T
             for i in 1:nxc
                 fi = 2i - 1
                 coarse[i, j, k] = T(0.25) * (
-                    field[fi,   fj,   k] + 
-                    field[fi+1, fj,   k] + 
-                    field[fi,   fj+1, k] + 
+                    field[fi,   fj,   k] +
+                    field[fi+1, fj,   k] +
+                    field[fi,   fj+1, k] +
                     field[fi+1, fj+1, k]
                 )
             end
@@ -36,12 +78,48 @@ function cg_2x2_horizontal(field::AbstractArray{T, 3}) where T
 end
 
 """
+    _cg_2x2_horizontal_bsr(field)
+
+Internal: Uses BlockwiseStatisticalReductions for 2x2 horizontal coarsening.
+"""
+function _cg_2x2_horizontal_bsr(field::AbstractArray{T, 3}) where T
+    # Use BSR's blockwise_mean with per-slice processing for memory efficiency
+    nx, ny, nz = size(field)
+    nxc, nyc = div(nx, 2), div(ny, 2)
+    coarse = similar(field, nxc, nyc, nz)
+
+    for k in 1:nz
+        slice = @view field[:, :, k]
+        result_slice = BlockwiseStatisticalReductions.blockwise_mean(slice, (2, 2))
+        coarse[:, :, k] = result_slice
+    end
+    return coarse
+end
+
+"""
     cg_horizontal_factor(field::AbstractArray{T, 3}, factor::Int) where T
 
-Reduces a 3D field horizontally by an integer `factor` (power-of-two expected in this workflow)
+Reduces a 3D field horizontally by an integer `factor` (power-of-two expected)
 by averaging non-overlapping `factor x factor` blocks.
+
+Uses BlockwiseStatisticalReductions for optimized computation by default.
+
+For the scalar-loop baseline, use `cg_horizontal_factor_scalar`.
 """
 function cg_horizontal_factor(field::AbstractArray{T, 3}, factor::Int) where T
+    if USE_BSR_DEFAULT[]
+        return _cg_horizontal_factor_bsr(field, factor)
+    else
+        return cg_horizontal_factor_scalar(field, factor)
+    end
+end
+
+"""
+    cg_horizontal_factor_scalar(field::AbstractArray{T, 3}, factor::Int) where T
+
+Scalar-loop baseline using manual block accumulation.
+"""
+function cg_horizontal_factor_scalar(field::AbstractArray{T, 3}, factor::Int) where T
     factor >= 1 || throw(ArgumentError("factor must be >= 1"))
     if factor == 1
         return field
@@ -73,12 +151,114 @@ function cg_horizontal_factor(field::AbstractArray{T, 3}, factor::Int) where T
 end
 
 """
+    _cg_horizontal_factor_bsr(field, factor)
+
+Internal: Uses BlockwiseStatisticalReductions for horizontal coarsening.
+"""
+function _cg_horizontal_factor_bsr(field::AbstractArray{T, 3}, factor::Int) where T
+    factor >= 1 || throw(ArgumentError("factor must be >= 1"))
+    if factor == 1
+        return field
+    end
+
+    nx, ny, nz = size(field)
+    nxc, nyc = div(nx, factor), div(ny, factor)
+    coarse = similar(field, nxc, nyc, nz)
+
+    for k in 1:nz
+        slice = @view field[:, :, k]
+        result_slice = BlockwiseStatisticalReductions.blockwise_mean(slice, (factor, factor))
+        coarse[:, :, k] = result_slice
+    end
+    return coarse
+end
+
+"""
+    cg_horizontal_variance(field::AbstractArray{T, 3}, factor::Int; corrected::Bool=true) where T
+
+Compute blockwise variance at horizontal resolution `factor x factor`.
+Uses Welford's algorithm for numerical stability. Optionally apply Bessel's correction.
+
+This is a new function provided by BlockwiseStatisticalReductions that was not
+available in the original CoarseGraining module.
+"""
+function cg_horizontal_variance(field::AbstractArray{T, 3}, factor::Int; corrected::Bool=true) where T
+    factor >= 1 || throw(ArgumentError("factor must be >= 1"))
+    if factor == 1
+        # Variance of single elements is undefined (NaN with correction, 0 without)
+        nx, ny, nz = size(field)
+        return fill(corrected ? T(NaN) : zero(T), nx, ny, nz)
+    end
+
+    nx, ny, nz = size(field)
+    nxc, nyc = div(nx, factor), div(ny, factor)
+    result = similar(field, nxc, nyc, nz)
+
+    for k in 1:nz
+        slice = @view field[:, :, k]
+        result_slice = BlockwiseStatisticalReductions.blockwise_variance(slice, (factor, factor); corrected=corrected)
+        result[:, :, k] = result_slice
+    end
+    return result
+end
+
+"""
+    cg_horizontal_variance_scalar(field::AbstractArray{T, 3}, factor::Int; corrected::Bool=true) where T
+
+Compute blockwise variance using `Statistics.var` on extracted blocks.
+Allocates intermediate arrays for each block; slower but uses standard library.
+"""
+function cg_horizontal_variance_scalar(field::AbstractArray{T, 3}, factor::Int; corrected::Bool=true) where T
+    factor >= 1 || throw(ArgumentError("factor must be >= 1"))
+    if factor == 1
+        nx, ny, nz = size(field)
+        return fill(corrected ? T(NaN) : zero(T), nx, ny, nz)
+    end
+
+    nx, ny, nz = size(field)
+    nxc = div(nx, factor)
+    nyc = div(ny, factor)
+    result = similar(field, nxc, nyc, nz)
+
+    @inbounds for k in 1:nz
+        for j in 1:nyc
+            base_j = (j - 1) * factor + 1
+            for i in 1:nxc
+                base_i = (i - 1) * factor + 1
+                # Extract block and compute variance
+                block = @view field[base_i:(base_i + factor - 1), base_j:(base_j + factor - 1), k]
+                result[i, j, k] = Statistics.var(block[:]; corrected=corrected)
+            end
+        end
+    end
+    return result
+end
+
+"""
     cg_horizontal_product_factor(x::AbstractArray{Tx, 3}, y::AbstractArray{Ty, 3}, factor::Int)
 
 Directly computes coarse-grained `<x*y>` over horizontal `factor x factor` blocks without
 materializing a full-resolution product array.
+
+Uses BlockwiseStatisticalReductions for fused product-mean computation by default.
+
+For the scalar-loop baseline, use `cg_horizontal_product_factor_scalar`.
 """
 function cg_horizontal_product_factor(x::AbstractArray{Tx, 3}, y::AbstractArray{Ty, 3}, factor::Int) where {Tx, Ty}
+    if USE_BSR_DEFAULT[]
+        return _cg_horizontal_product_factor_bsr(x, y, factor)
+    else
+        return cg_horizontal_product_factor_scalar(x, y, factor)
+    end
+end
+
+"""
+    cg_horizontal_product_factor_scalar(x::AbstractArray{Tx, 3}, y::AbstractArray{Ty, 3}, factor::Int)
+
+Scalar-loop baseline with manual fused product accumulation.
+Avoids materializing the full product array by accumulating directly.
+"""
+function cg_horizontal_product_factor_scalar(x::AbstractArray{Tx, 3}, y::AbstractArray{Ty, 3}, factor::Int) where {Tx, Ty}
     factor >= 1 || throw(ArgumentError("factor must be >= 1"))
     size(x) == size(y) || throw(ArgumentError("x and y must have matching dimensions"))
 
@@ -110,23 +290,106 @@ function cg_horizontal_product_factor(x::AbstractArray{Tx, 3}, y::AbstractArray{
 end
 
 """
+    _cg_horizontal_product_factor_bsr(x, y, factor)
+
+Internal: Uses BlockwiseStatisticalReductions product_mean for fused computation.
+"""
+function _cg_horizontal_product_factor_bsr(x::AbstractArray{Tx, 3}, y::AbstractArray{Ty, 3}, factor::Int) where {Tx, Ty}
+    factor >= 1 || throw(ArgumentError("factor must be >= 1"))
+    size(x) == size(y) || throw(ArgumentError("x and y must have matching dimensions"))
+
+    nx, ny, nz = size(x)
+    nxc, nyc = div(nx, factor), div(ny, factor)
+    T = promote_type(Tx, Ty)
+    coarse = similar(x, T, nxc, nyc, nz)
+
+    window = BlockwiseStatisticalReductions.WindowConfig((factor, factor), (factor, factor), :valid)
+
+    for k in 1:nz
+        x_slice = @view x[:, :, k]
+        y_slice = @view y[:, :, k]
+        result_slice = BlockwiseStatisticalReductions.product_mean(x_slice, y_slice, window)
+        coarse[:, :, k] = result_slice
+    end
+    return coarse
+end
+
+"""
+    cg_product_moments(x::AbstractArray{Tx, 3}, y::AbstractArray{Ty, 3}, factor::Int; corrected::Bool=true) where {Tx, Ty}
+
+Compute joint moments (means, variances, covariance) of x and y in a single fused pass.
+Returns a NamedTuple with: mean_x, mean_y, var_x, var_y, cov_xy.
+
+Note: mean_xy can be computed from these as: mean_xy = cov_xy + mean_x .* mean_y
+
+This is a new function provided by BlockwiseStatisticalReductions that efficiently
+computes all joint statistics without multiple passes over the data.
+"""
+function cg_product_moments(x::AbstractArray{Tx, 3}, y::AbstractArray{Ty, 3}, factor::Int; corrected::Bool=true) where {Tx, Ty}
+    factor >= 1 || throw(ArgumentError("factor must be >= 1"))
+    size(x) == size(y) || throw(ArgumentError("x and y must have matching dimensions"))
+
+    nx, ny, nz = size(x)
+    nxc, nyc = div(nx, factor), div(ny, factor)
+    T = promote_type(Tx, Ty)
+
+    # Allocate outputs
+    mean_x = similar(x, T, nxc, nyc, nz)
+    mean_y = similar(x, T, nxc, nyc, nz)
+    var_x = similar(x, T, nxc, nyc, nz)
+    var_y = similar(x, T, nxc, nyc, nz)
+    cov_xy = similar(x, T, nxc, nyc, nz)
+
+    window = BlockwiseStatisticalReductions.WindowConfig((factor, factor), (factor, factor), :valid)
+
+    for k in 1:nz
+        x_slice = @view x[:, :, k]
+        y_slice = @view y[:, :, k]
+
+        moments = BlockwiseStatisticalReductions.product_moments(x_slice, y_slice, window; corrected=corrected)
+
+        mean_x[:, :, k] = moments.mean_x
+        mean_y[:, :, k] = moments.mean_y
+        var_x[:, :, k] = moments.var_x
+        var_y[:, :, k] = moments.var_y
+        cov_xy[:, :, k] = moments.cov_xy
+    end
+
+    return (; mean_x, mean_y, var_x, var_y, cov_xy)
+end
+
+"""
     cg_2x_vertical(field::AbstractArray{T, 3}) where T
 
 Reduces a 3D field vertically by evaluating the exact mean over non-overlapping `2x` blocks.
-Drops the uppermost level if the vertical dimension is odd.
-Returns a new array of size `(nx, ny, nz ÷ 2)`.
+Uses BlockwiseStatisticalReductions by default.
+
+For the scalar-loop baseline, use `cg_2x_vertical_scalar`.
 """
 function cg_2x_vertical(field::AbstractArray{T, 3}) where T
+    if USE_BSR_DEFAULT[]
+        return _cg_2x_vertical_bsr(field)
+    else
+        return cg_2x_vertical_scalar(field)
+    end
+end
+
+"""
+    cg_2x_vertical_scalar(field::AbstractArray{T, 3}) where T
+
+Scalar-loop baseline for 2x vertical coarsening.
+"""
+function cg_2x_vertical_scalar(field::AbstractArray{T, 3}) where T
     nx, ny, nz = size(field)
     nzc = div(nz, 2)
-    
+
     coarse = similar(field, nx, ny, nzc)
     @inbounds for k in 1:nzc
         fk = 2k - 1
         for j in 1:ny
             for i in 1:nx
                 coarse[i, j, k] = T(0.5) * (
-                    field[i, j, fk] + 
+                    field[i, j, fk] +
                     field[i, j, fk+1]
                 )
             end
@@ -136,18 +399,54 @@ function cg_2x_vertical(field::AbstractArray{T, 3}) where T
 end
 
 """
+    _cg_2x_vertical_bsr(field)
+
+Internal: Uses BlockwiseStatisticalReductions for vertical coarsening.
+"""
+function _cg_2x_vertical_bsr(field::AbstractArray{T, 3}) where T
+    # Process each horizontal column independently
+    nx, ny, nz = size(field)
+    nzc = div(nz, 2)
+    coarse = similar(field, nx, ny, nzc)
+
+    # BSR processes arrays; we need to transpose and use 2D blockwise_mean
+    for j in 1:ny, i in 1:nx
+        col = @view field[i, j, :]
+        # Treat as (nz, 1) array and use 2x1 blocks
+        col_2d = reshape(col, :, 1)
+        result_col = BlockwiseStatisticalReductions.blockwise_mean(col_2d, (2, 1))
+        coarse[i, j, :] = reshape(result_col, :)
+    end
+    return coarse
+end
+
+"""
     compute_covariance(mean_xy::AbstractArray{T, 3}, mean_x::AbstractArray{T, 3}, mean_y::AbstractArray{T, 3}) where T
 
-Computes the spatially coarse-grained covariance given the block-averaged product field `mean_xy` 
+Computes the spatially coarse-grained covariance given the block-averaged product field `mean_xy`
 and the independently averaged fields `mean_x` and `mean_y` across the same parent spatial boundaries.
 Covariance `Cov(x,y) = <xy> - <x><y>`.
+
+This function uses the standard formula. For a fused single-pass computation,
+use `cg_product_moments` which computes means, variances, and covariance together.
 """
 function compute_covariance(mean_xy::AbstractArray{T, 3}, mean_x::AbstractArray{T, 3}, mean_y::AbstractArray{T, 3}) where T
+    # Both implementations are the same (simple arithmetic)
+    # The BSR path for fused computation is through cg_product_moments
+    return compute_covariance_scalar(mean_xy, mean_x, mean_y)
+end
+
+"""
+    compute_covariance_scalar(mean_xy::AbstractArray{T, 3}, mean_x::AbstractArray{T, 3}, mean_y::AbstractArray{T, 3}) where T
+
+Baseline implementation of covariance from moments using elementwise arithmetic.
+"""
+function compute_covariance_scalar(mean_xy::AbstractArray{T, 3}, mean_x::AbstractArray{T, 3}, mean_y::AbstractArray{T, 3}) where T
     @assert size(mean_xy) == size(mean_x) == size(mean_y) "All moments must be mapped to the same dimension."
-    
+
     nx, ny, nz = size(mean_x)
     cov = similar(mean_x, nx, ny, nz)
-    
+
     @inbounds for k in 1:nz
         for j in 1:ny
             for i in 1:nx

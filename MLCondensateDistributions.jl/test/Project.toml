@@ -1,5 +1,6 @@
 [deps]
 Arrow = "69666777-d1a9-59fb-9406-91d4454c9d45"
+BlockwiseStatisticalReductions = "8f3a3c1b-9f5c-4b2a-9e3d-5f3c8a9e5b2c"
 DataFrames = "a93c6f00-e57d-5684-b7b6-d8193f3e46c0"
 Dates = "ade2ca70-3891-5945-98fb-dc099432e06a"
 DimensionalData = "0703355e-b756-11e9-17c0-8b28908087d0"
@@ -17,3 +18,4 @@ Zarr = "0a941bbe-ad1d-11e8-39d9-ab76183a1d99"
 [sources]
 MLCondensateDistributions = {path = ".."}
 SwirlLMCloudBench = {path = "/net/sampo/data1/jbenjami/Research_Schneider/CliMA/SwirlLMCloudBench/SwirlLMCloudBench.jl"}
+BlockwiseStatisticalReductions = {path = "/net/sampo/data1/jbenjami/Research_Schneider/CliMA/BlockwiseStatisticalReductions/julia/BlockwiseStatisticalReductions.jl"}

@@ -19,6 +19,7 @@ Test.@testset "MLCondensateDistributions Full Test Suite" begin
     include("test_googleles_z_chunk_grouping.jl")
     include("test_googleles_nonqc_strategy.jl")
     include("test_googleles_timestep_profile.jl")
+    include("test_bsr_integration.jl")  # BlockwiseStatisticalReductions integration
 
     run_live = lowercase(strip(get(ENV, "MLCD_RUN_LIVE_TESTS", "0"))) in ("1", "true", "yes", "y", "on")
     if run_live

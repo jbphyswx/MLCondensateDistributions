@@ -23,6 +23,8 @@ const MLCondensateDistributionsDefaults = (;
   
 )
 
+include("types.jl")
+
 # 1. Physical Utilities (Fundamental building blocks)
 include("../utils/paths.jl")
 include("../utils/workflow_state.jl")
@@ -31,6 +33,7 @@ include("../utils/dynamics.jl")
 include("../utils/statistical_methods/StatisticalMethods.jl")
 using .StatisticalMethods: StatisticalMethods
 include("../utils/coarse_graining.jl")
+using .CoarseGraining: CoarseGraining
 include("../utils/analysis.jl")
 
 # 2. Dataset Logic Hub (Used by data source modules)
@@ -67,6 +70,7 @@ write_training_diagnostics(args...) = nothing
 
 # Export submodules for use in experiments
 export Paths, WorkflowState, Dynamics, StatisticalMethods, CoarseGraining, DatasetBuilder, GoogleLES, cfSites
+export BlockwiseStatisticalReductions  # Re-export for advanced users
 export TabularBuildOptions, tabular_build_options_from_env, tabular_options_with, tabular_build_options_summary
 export ReductionSpecs
 export DataHandling, Analysis, EnvHelpers, Common

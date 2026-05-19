@@ -32,7 +32,7 @@ Key behavior:
 function generate_data!(;
     site_id::Int = DEFAULT_SITE_ID,
     month::Int = DEFAULT_MONTH,
-    experiment::String = DEFAULT_EXPERIMENT,
+    experiment::Symbol = DEFAULT_EXPERIMENT,
     forcing_model::String = DEFAULT_FORCING_MODEL,
     output_dir::String = MLCD.Paths.processed_data_root(),
     max_timesteps::Int = DEFAULT_MAX_TIMESTEPS,

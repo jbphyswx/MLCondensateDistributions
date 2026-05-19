@@ -18,11 +18,6 @@ include("generate_data.jl")
 
 const OUTPUT_DIR = MLCD.Paths.processed_data_root()
 const CACHE_PATH = MLCD.WorkflowState.checked_cases_path("amip_baseline")
-const DEFAULT_CANDIDATE_SITES = collect(0:499)
-const DEFAULT_CANDIDATE_MONTHS = (1, 4, 7, 10)
-const EXPERIMENT = "amip"
-const TRAIN_FEATURE_COLS = (:qt, :theta_li, :p, :rho, :w, :tke, :domain_h, :resolution_z)
-const TRAIN_TARGET_COLS = (:q_liq, :q_ice)
 
 """
     total_rows(data_dir)
@@ -30,11 +25,15 @@ const TRAIN_TARGET_COLS = (:q_liq, :q_ice)
 Count rows across Arrow files in `data_dir`.
 Returns 0 when no parquet files exist.
 """
-function total_rows(data_dir::String)
+function total_rows(
+    data_dir::String;
+    train_feature_cols =  (:qt, :theta_li, :p, :rho, :w, :tke, :domain_h, :resolution_z),
+    train_target_cols = (:q_liq, :q_ice),
+    )
     if !isdir(data_dir)
         return 0
     end
-    files = MLCD.prune_incompatible_parquet_files!(data_dir, vcat(TRAIN_FEATURE_COLS, TRAIN_TARGET_COLS); verbose=true)
+    files = MLCD.prune_incompatible_parquet_files!(data_dir, vcat(train_feature_cols, train_target_cols); verbose=true)
     if isempty(files)
         return 0
     end
@@ -60,8 +59,8 @@ function bootstrap_train!(;
     epochs::Int = 20,
     lr::Float64 = 1e-3,
     batch_size::Int = 256,
-    candidate_sites::Vector{Int} = MLCD.EnvHelpers.parse_int_list_env("CANDIDATE_SITES", DEFAULT_CANDIDATE_SITES),
-    candidate_months::Vector{Int} = MLCD.EnvHelpers.parse_int_list_env("CANDIDATE_MONTHS", DEFAULT_CANDIDATE_MONTHS),
+    candidate_sites = SwirlLMCloudBench.Catalog.CLOUDBENCH_CASE_INDICES
+    candidate_months = SWIRLLMCloudBench.Catalog.CLOUDBENCH_MONTHS,
 )
     mkpath(OUTPUT_DIR)
     println("Bootstrap output directory: $(OUTPUT_DIR)")

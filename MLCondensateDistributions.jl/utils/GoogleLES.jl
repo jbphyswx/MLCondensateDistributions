@@ -113,7 +113,7 @@ Returns: `(q_l, q_i)` of type `FT`
 end
 
 """
-    load_zarr_simulation(site_id::Int, month::Int, experiment::String="amip")
+    load_zarr_simulation(site_id::Int, month::Int, experiment::Symbol=:amip)
 
 Lazily load the 3D Zarr data from Google Cloud Storage over HTTPS.
 Because the raw data is massive (500 TB), Zarr.jl will only load the chunk metadata initially.
@@ -123,7 +123,7 @@ Because the raw data is massive (500 TB), Zarr.jl will only load the chunk metad
 - `month`: Int (1, 4, 7, 10)
 - `experiment`: String (e.g. "amip", "amip-p4k")
 """
-function load_zarr_simulation(site_id::Int, month::Int, experiment::String="amip")
+function load_zarr_simulation(site_id::Int, month::Int, experiment::Symbol=:amip)
     parsed = Catalog.CloudBenchExperiment(experiment)
     return Simulation.open_zarr(site_id, month, parsed)
 end

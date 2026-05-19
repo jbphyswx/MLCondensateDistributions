@@ -19,7 +19,7 @@
 #
 # This script does not modify package sources; it only `include`s `array_utils` + `GoogleLES`.
 
-const ROOT = abspath(joinpath(@__DIR__, ".."))
+ROOT = abspath(joinpath(@__DIR__, ".."))
 
 include(joinpath(ROOT, "utils", "array_utils.jl"))
 using .ArrayUtils: ArrayUtils

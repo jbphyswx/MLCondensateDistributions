@@ -14,36 +14,23 @@ using Dates: Dates
 using Distributed: Distributed
 using Random: Random
 using Parquet2: Parquet2
+using SwirlLMCloudBench: SwirlLMCloudBench
 using MLCondensateDistributions: MLCondensateDistributions as MLCD
 using MLCondensateDistributions.GoogleLES: GoogleLES
 
 include("generate_data.jl")
 
-# none of these are documented, and these seem like they should be kwarg defaults? not consts
-# this feels like abuse of consts for some of the kwargs.
-const DEFAULT_CANDIDATE_SITES = collect(GoogleLES.GoogleLESDefaults.cases) # right now we use vectors inside the functions, so that prevents using the range optimization. TODO: support ntuples, ranges, etc
-const DEFAULT_CANDIDATE_MONTHS = collect(GoogleLES.GoogleLESDefaults.months)
-const DEFAULT_BATCH_SIZE = 100
-const DEFAULT_MIN_DH = GoogleLES.GoogleLESDefaults.min_horizontal_averaging_domain
-const DEFAULT_VERBOSE = false
-const DEFAULT_PAUSE_BETWEEN_BATCHES = false
-const DEFAULT_FORCE_REPROCESS = false
-const DEFAULT_TIMESTEP_BATCH_SIZE = 0
 const SCRIPT_DIR = @__DIR__
 const BATCH_SCRIPT_PATH = @__FILE__
 
-const PREFERRED_PARALLEL_BACKEND = :serial
-const PREFERRED_BATCH_SIZE = 100
-const PREFERRED_TIMESTEP_BATCH_SIZE = 0
-const PREFERRED_VERBOSE = true
-
-function case_parquet_filename(site_id::Int, month::Int, experiment::String)
+function case_parquet_filename(site_id::Int, month::Int, experiment::Symbol)
     site_id_str = string(site_id, pad=3)
     month_str = string(month, pad=2)
+    experiment_str = string(experiment)
     return "googleles_case__$(site_id_str)__month__$(month_str)__exp__$(experiment).parquet"
 end
 
-function case_parquet_path(site_id::Int, month::Int, experiment::String, output_dir::String)
+function case_parquet_path(site_id::Int, month::Int, experiment::Symbol, output_dir::String)
     return joinpath(output_dir, case_parquet_filename(site_id, month, experiment))
 end
 
@@ -54,17 +41,17 @@ function count_rows(file_path::String)
     return DataFrames.nrow(DataFrames.DataFrame(Parquet2.Dataset(file_path)))
 end
 
-function case_rows(site_id::Int, month::Int, experiment::String, output_dir::String)
+function case_rows(site_id::Int, month::Int, experiment::Symbol, output_dir::String)
     return count_rows(case_parquet_path(site_id, month, experiment, output_dir))
 end
 
-function case_is_satisfied(case::NamedTuple; checked_cases, experiment::String, output_dir::String)
+function case_is_satisfied(case::NamedTuple; checked_cases, experiment::Symbol, output_dir::String)
     parquet_path = case_parquet_path(case.site_id, case.month, experiment, output_dir)
     # Canonical condition: parquet file exists (non-empty for generated, zero-row for cloudfree).
     return isfile(parquet_path)
 end
 
-function expand_cases(candidate_sites::Vector{Int}, candidate_months::Vector{Int})
+function expand_cases(candidate_sites, candidate_months)
     cases = NamedTuple{(:site_id, :month)}[]
     for month in candidate_months
         for site_id in candidate_sites
@@ -85,7 +72,7 @@ function prompt_continue(batch_index::Int, total_batches::Int)
     return isempty(answer) || answer in ("y", "yes")
 end
 
-function run_case!(site_id::Int, month::Int; experiment::String, output_dir::String, max_timesteps::Int, timestep_batch_size::Int, min_dh::Float32, include_cfsites::Bool, verbose::Bool, tabular_options::MLCD.TabularBuildOptions)
+function run_case!(site_id::Int, month::Int; experiment::Symbol, output_dir::String, max_timesteps::Int, timestep_batch_size::Int, min_dh::Float32, include_cfsites::Bool, verbose::Bool, tabular_options::MLCD.TabularBuildOptions)
     started_at = time()
     println("Case start: site=$(site_id), month=$(month), experiment=$(experiment), max_timesteps=$(max_timesteps), timestep_batch_size=$(timestep_batch_size)")
 
@@ -110,7 +97,7 @@ function run_case!(site_id::Int, month::Int; experiment::String, output_dir::Str
     return (site_id=site_id, month=month, rows=rows, status=status, timestamp=string(Dates.now()))
 end
 
-function run_case_batch(cases::AbstractVector{<:NamedTuple}; experiment::String, output_dir::String, max_timesteps::Int, timestep_batch_size::Int, min_dh::Float32, include_cfsites::Bool, verbose::Bool, threaded::Bool, tabular_options::MLCD.TabularBuildOptions)
+function run_case_batch(cases::AbstractVector{<:NamedTuple}; experiment::Symbol, output_dir::String, max_timesteps::Int, timestep_batch_size::Int, min_dh::Float32, include_cfsites::Bool, verbose::Bool, threaded::Bool, tabular_options::MLCD.TabularBuildOptions)
     if threaded
         tasks = [Base.Threads.@spawn run_case!(case.site_id, case.month; experiment=experiment, output_dir=output_dir, max_timesteps=max_timesteps, timestep_batch_size=timestep_batch_size, min_dh=min_dh, include_cfsites=include_cfsites, verbose=verbose, tabular_options=tabular_options) for case in cases]
         return fetch.(tasks)
@@ -123,7 +110,7 @@ function run_case_batch(cases::AbstractVector{<:NamedTuple}; experiment::String,
     return results
 end
 
-function run_case_batch_omt(cases::AbstractVector{<:NamedTuple}; experiment::String, output_dir::String, max_timesteps::Int, timestep_batch_size::Int, min_dh::Float32, include_cfsites::Bool, verbose::Bool, tabular_options::MLCD.TabularBuildOptions)
+function run_case_batch_omt(cases::AbstractVector{<:NamedTuple}; experiment::Symbol, output_dir::String, max_timesteps::Int, timestep_batch_size::Int, min_dh::Float32, include_cfsites::Bool, verbose::Bool, tabular_options::MLCD.TabularBuildOptions)
     pkg_path = Base.find_package("OhMyThreads")
     if pkg_path === nothing
         error("PARALLEL_BACKEND=omt requested but OhMyThreads is not available in this environment.")
@@ -135,7 +122,7 @@ function run_case_batch_omt(cases::AbstractVector{<:NamedTuple}; experiment::Str
     end
 end
 
-function run_case_batch_distributed(cases::AbstractVector{<:NamedTuple}; experiment::String, output_dir::String, max_timesteps::Int, timestep_batch_size::Int, min_dh::Float32, include_cfsites::Bool, verbose::Bool, tabular_options::MLCD.TabularBuildOptions)
+function run_case_batch_distributed(cases::AbstractVector{<:NamedTuple}; experiment::Symbol, output_dir::String, max_timesteps::Int, timestep_batch_size::Int, min_dh::Float32, include_cfsites::Bool, verbose::Bool, tabular_options::MLCD.TabularBuildOptions)
     if Distributed.nworkers() == 1
         error("PARALLEL_BACKEND=distributed requested but no workers are available.")
     end
@@ -155,24 +142,34 @@ function run_case_batch_distributed(cases::AbstractVector{<:NamedTuple}; experim
     end
 end
 
+
 function batch_generate_data!(;
-    candidate_sites::Vector{Int} = MLCD.EnvHelpers.parse_int_list_env("CANDIDATE_SITES", DEFAULT_CANDIDATE_SITES),
-    candidate_months::Vector{Int} = MLCD.EnvHelpers.parse_int_list_env("CANDIDATE_MONTHS", DEFAULT_CANDIDATE_MONTHS),
-    batch_size::Int = parse(Int, get(ENV, "BATCH_SIZE", string(DEFAULT_BATCH_SIZE))),
-    experiment::String = "amip",
+    candidate_sites = SwirlLMCloudBench.Catalog.CLOUDBENCH_CASE_INDICES,
+    candidate_months = SwirlLMCloudBench.Catalog.CLOUDBENCH_MONTHS,
+    batch_size::Int = 100,
+    distributed_workers::Int = 0,
+    experiment::Symbol = :amip,
     output_dir::String = MLCD.Paths.processed_data_root(),
-    max_timesteps::Int = parse(Int, get(ENV, "MAX_TIMESTEPS", "0")),
-    timestep_batch_size::Int = parse(Int, get(ENV, "TIMESTEP_BATCH_SIZE", string(DEFAULT_TIMESTEP_BATCH_SIZE))),
-    min_dh::Float32 = parse(Float32, get(ENV, "MIN_H_RESOLUTION", string(DEFAULT_MIN_H_RESOLUTION))),
-    include_cfsites::Bool = MLCD.EnvHelpers.parse_bool_env("INCLUDE_CFSITES", false),
-    verbose::Bool = MLCD.EnvHelpers.parse_bool_env("VERBOSE_GENERATION", DEFAULT_VERBOSE),
-    parallel_backend::Symbol = Symbol(lowercase(get(ENV, "PARALLEL_BACKEND", MLCD.EnvHelpers.parse_bool_env("THREADED", true) ? "threads" : "serial"))),
-    pause_between_batches::Bool = MLCD.EnvHelpers.parse_bool_env("PAUSE_BETWEEN_BATCHES", DEFAULT_PAUSE_BETWEEN_BATCHES),
-    force_reprocess::Bool = MLCD.EnvHelpers.parse_bool_env("FORCE_REPROCESS", DEFAULT_FORCE_REPROCESS),
+    max_timesteps::Int = 0,
+    timestep_batch_size::Int = 0,
+    min_dh::Float32 = Float32(200),
+    include_cfsites::Bool = false,
+    verbose::Bool = true,
+    parallel_backend::MLCD.AbstractParallelBackend = MLCD.SerialParallelBackend(),
+    pause_between_batches::Bool = true,
+    force_reprocess::Bool = false,
     tabular_options::MLCD.TabularBuildOptions = MLCD.tabular_build_options_from_env(),
 )
     mkpath(output_dir)
     mkpath(MLCD.Paths.workflow_cache_root())
+
+    if (distributed_workers > 0) && !(parallel_backend isa MLCD.DistributedParallelBackend)
+        current_workers = Distributed.nworkers()
+        if current_workers < distributed_workers
+            Distributed.addprocs(distributed_workers - current_workers)
+        end
+        parallel_backend = MLCD.DistributedParallelBackend(distributed_workers)
+    end
 
     cases = expand_cases(candidate_sites, candidate_months)
     checked_cases = MLCD.WorkflowState.load_checked_cases(MLCD.WorkflowState.checked_cases_path("amip_baseline"))
@@ -189,7 +186,16 @@ function batch_generate_data!(;
 
     total_batches = cld(length(pending_cases), max(batch_size, 1))
     println("Processing $(length(pending_cases)) cases in $(total_batches) batches of up to $(batch_size) case(s) each.")
-    println("Parallel backend: $(parallel_backend == :distributed ? "distributed" : parallel_backend == :omt ? "omt" : parallel_backend == :threads ? "threads" : "serial")")
+    backend_str = if parallel_backend isa MLCD.DistributedParallelBackend
+        "distributed"
+    elseif parallel_backend isa MLCD.ThreadsParallelBackend
+        "threads"
+    elseif parallel_backend isa MLCD.SerialParallelBackend
+        "serial"
+    else
+        "unknown"
+    end
+    println("Parallel backend: $(backend_str)")
     println("Pause between batches: $(pause_between_batches)")
     println("Force reprocess: $(force_reprocess)")
     println("Timestep batch size: $(timestep_batch_size)")
@@ -205,12 +211,12 @@ function batch_generate_data!(;
         batch_cases = pending_cases[start_idx:stop_idx]
         println("Starting batch $(batch_index)/$(total_batches) with $(length(batch_cases)) case(s)...")
 
-        results = if parallel_backend == :distributed
+        results = if parallel_backend isa MLCD.DistributedBackend
             run_case_batch_distributed(batch_cases; experiment=experiment, output_dir=output_dir, max_timesteps=max_timesteps, timestep_batch_size=timestep_batch_size, min_dh=min_dh, include_cfsites=include_cfsites, verbose=verbose, tabular_options=tabular_options)
-        elseif parallel_backend == :omt
-            run_case_batch_omt(batch_cases; experiment=experiment, output_dir=output_dir, max_timesteps=max_timesteps, timestep_batch_size=timestep_batch_size, min_dh=min_dh, include_cfsites=include_cfsites, verbose=verbose, tabular_options=tabular_options)
+        elseif parallel_backend isa MLCD.ThreadsBackend
+            run_case_batch(batch_cases; experiment=experiment, output_dir=output_dir, max_timesteps=max_timesteps, timestep_batch_size=timestep_batch_size, min_dh=min_dh, include_cfsites=include_cfsites, verbose=verbose, threaded=true, tabular_options=tabular_options)
         else
-            run_case_batch(batch_cases; experiment=experiment, output_dir=output_dir, max_timesteps=max_timesteps, timestep_batch_size=timestep_batch_size, min_dh=min_dh, include_cfsites=include_cfsites, verbose=verbose, threaded=(parallel_backend == :threads), tabular_options=tabular_options)
+            run_case_batch(batch_cases; experiment=experiment, output_dir=output_dir, max_timesteps=max_timesteps, timestep_batch_size=timestep_batch_size, min_dh=min_dh, include_cfsites=include_cfsites, verbose=verbose, threaded=false, tabular_options=tabular_options)
         end
 
         batch_rows = 0
@@ -242,31 +248,34 @@ Defaults to full-case GoogleLES loading, serial batch execution, and
 no pause between batches. Override any keyword argument as needed.
 """
 function run_preferred_batch_generate!(;
-    candidate_sites::Vector{Int} = MLCD.EnvHelpers.parse_int_list_env("CANDIDATE_SITES", DEFAULT_CANDIDATE_SITES),
-    candidate_months::Vector{Int} = MLCD.EnvHelpers.parse_int_list_env("CANDIDATE_MONTHS", DEFAULT_CANDIDATE_MONTHS),
-    batch_size::Int = PREFERRED_BATCH_SIZE,
-    max_timesteps::Int = parse(Int, get(ENV, "MAX_TIMESTEPS", "0")),
-    force_reprocess::Bool = MLCD.EnvHelpers.parse_bool_env("FORCE_REPROCESS", DEFAULT_FORCE_REPROCESS),
+    candidate_sites = SwirlLMCloudBench.Catalog.CLOUDBENCH_CASE_INDICES,
+    candidate_months = SwirlLMCloudBench.Catalog.CLOUDBENCH_MONTHS,
+    batch_size::Int = 100,
+    parallel_backend::MLCD.AbstractParallelBackend = MLCD.AutoBackend(),
+    max_timesteps::Int = 0,
+    force_reprocess::Bool = false,
+    verbose::Bool = true,
 )
     tabular_opts = MLCD.tabular_build_options_from_env(force_fullcase=true)
 
-    # use threaded if threads are available, otherwise fall back to serial; this is just for convenience in interactive use, not a hard requirement
-    if Threads.nthreads() > 1
-        parallel_backend = :threads
+    # Determine backend: if distributed_workers is specified, use distributed
+    parallel_backend = if distributed_workers > 0
+        MLCD.DistributedBackend()
     else
-        parallel_backend = :serial
+        MLCD.SerialParallelBackend()
     end
 
     return batch_generate_data!(;
         candidate_sites=candidate_sites,
         candidate_months=candidate_months,
         batch_size=batch_size,
+        distributed_workers=distributed_workers,
         max_timesteps=max_timesteps,
-        timestep_batch_size=PREFERRED_TIMESTEP_BATCH_SIZE,
+        timestep_batch_size=0,
         parallel_backend=parallel_backend,
         pause_between_batches=false,
         force_reprocess=force_reprocess,
-        verbose=PREFERRED_VERBOSE,
+        verbose=verbose,
         tabular_options=tabular_opts,
     )
 end

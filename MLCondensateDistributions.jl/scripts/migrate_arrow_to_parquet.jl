@@ -26,7 +26,7 @@ function migrate_arrow_to_parquet!(data_dir::String)
         Parquet2.writefile(parquet_path, df_arrow; compression_codec=:snappy)
         df_parquet = DataFrames.DataFrame(Parquet2.Dataset(parquet_path))
 
-        nrow(df_arrow) == nrow(df_parquet) || error("Row mismatch after conversion for $(arrow_path)")
+        DataFrames.nrow(df_arrow) == DataFrames.nrow(df_parquet) || error("Row mismatch after conversion for $(arrow_path)")
         names(df_arrow) == names(df_parquet) || error("Column mismatch after conversion for $(arrow_path)")
 
         rm(arrow_path; force=true)

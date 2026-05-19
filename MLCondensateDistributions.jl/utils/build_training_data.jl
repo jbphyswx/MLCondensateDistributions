@@ -169,7 +169,7 @@ Returns nothing; output is file-based.
 function GoogleLES.build_tabular(
     site_id::Int,
     month::Int,
-    experiment::String,
+    experiment::Symbol,
     output_dir::String;
     max_timesteps::Int=0,
     timestep_batch_size::Int=0,
