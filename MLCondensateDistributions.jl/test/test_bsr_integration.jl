@@ -227,7 +227,7 @@ end
 
 Test.@testset "BSR Integration - Multi-resolution plan with DAG (end-to-end)" begin
     # Use BSR's OPTIMAL multi-resolution planning with proper DAG reuse
-    using BlockwiseStatisticalReductions: build_optimal_multires_plan, execute, factor_sequence
+    using BlockwiseStatisticalReductions: BlockwiseStatisticalReductions
 
     nx, ny, nz = 256, 256, 8
     data = randn(Float32, nx, ny, nz)
@@ -248,11 +248,11 @@ Test.@testset "BSR Integration - Multi-resolution plan with DAG (end-to-end)" be
     # - 2x feeds 4x (2*2), 8x (2*4), etc.
     # - 3x feeds 6x (3*2), 12x (3*4), etc.
     println("  Building OPTIMIZED execution DAG with reuse...")
-    plan = build_optimal_multires_plan((nx, ny, nz), collect(all_factors), [:mean])
+    plan = BlockwiseStatisticalReductions.build_optimal_multires_plan((nx, ny, nz), collect(all_factors), [:mean])
 
     # Execute plan - DAG automatically reuses intermediate results
     println("  Executing plan with intermediate result caching...")
-    results = execute(plan, data)
+    results = BlockwiseStatisticalReductions.execute(plan, data)
 
     # Verify we got results for all target factors
     Test.@test length(results) == length(all_factors)

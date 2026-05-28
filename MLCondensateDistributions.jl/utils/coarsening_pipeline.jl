@@ -5,13 +5,20 @@ using Statistics: Statistics
 include("array_utils.jl")
 using .ArrayUtils
 using ..StatisticalMethods: StatisticalMethods
+include("bsr_wrappers.jl")
+using .BSRWrappers: bsr_blockwise_mean, bsr_blockwise_mean_M2, bsr_blockwise_covariance_C, bsr_product_mean, bsr_product_moments
+
+# BSR integration for optimal multi-resolution planning
+using BlockwiseStatisticalReductions: BlockwiseStatisticalReductions
 
 @inline uniform_stride_for_valid_box(n::Int, w::Int, k::Int) = ArrayUtils.uniform_stride_for_valid_box(n, w, k)
 @inline valid_box_anchor_starts(n::Int, w::Int, k::Int) = ArrayUtils.valid_box_anchor_starts(n, w, k)
 
 export build_horizontal_levels,
     build_convolutional_coarsening_triples,
+    coarsen_fields_multires_bsr,
     coarsen_fields_at_level,
+    coarsen_fields_3d_block_scalar,
     coarsen_fields_3d_block,
     coarsen_fields_vertical_at_level,
     coarsen_products_vertical_at_level,
@@ -79,6 +86,67 @@ function build_horizontal_levels(
 end
 
 """
+    coarsen_fields_multires_bsr(
+        fields::NamedTuple{FN, FV},
+        levels::Vector{<:NamedTuple},
+        nz::Int
+    ) -> Dict{Int, NamedTuple{FN, FV}}
+
+BSR-optimized multi-resolution coarse-graining.
+
+Uses optimal DAG planning with intermediate result reuse instead of 
+independent reductions for each factor. Builds the plan once and 
+executes it for each field, providing significant speedup for 
+multi-resolution pipelines.
+
+Returns a dictionary mapping factor -> coarsened fields at that resolution.
+"""
+function coarsen_fields_multires_bsr(
+    fields::NamedTuple{FN, FV},
+    levels::Vector{<:NamedTuple},
+    nz::Int
+) where {FN, FV}
+    isempty(levels) && return Dict{Int, typeof(fields)}()
+    
+    # Extract factors and domain info from first field
+    first_field = first(fields)
+    nx, ny = size(first_field, 1), size(first_field, 2)
+    
+    # Build list of target factors
+    factors = Int[level.fx for level in levels]
+    unique_factors = sort(unique(factors))
+    
+    # Build optimal multi-resolution plan once
+    # This creates a DAG where 2x feeds 4x, 4x feeds 8x, etc.
+    plan = BlockwiseStatisticalReductions.build_optimal_multires_plan((nx, ny, nz), unique_factors, [:mean])
+    
+    # Execute plan for each field and collect results
+    # Use Dict of Dicts for mutable storage, convert to NamedTuple at end
+    results_by_factor = Dict{Int, Dict{Symbol, Array{Float32,3}}}()
+    
+    for field_name in FN
+        field_data = getproperty(fields, field_name)
+        
+        # Execute the plan - this reuses intermediate results across all factors
+        field_results = BlockwiseStatisticalReductions.execute(plan, field_data)
+        
+        # Assign results to their corresponding factor
+        for (i, factor) in enumerate(unique_factors)
+            factor_dict = get!(results_by_factor, factor) do
+                Dict{Symbol, Array{Float32,3}}()
+            end
+            
+            # Store result data
+            factor_dict[field_name] = field_results[i].data
+        end
+    end
+    
+    # Convert Dicts to NamedTuples for return
+    return Dict(factor => NamedTuple{FN}(ntuple(i -> dict[FN[i]], length(FN))) 
+                for (factor, dict) in results_by_factor)
+end
+
+"""
     build_convolutional_coarsening_triples(
         nx, ny, nz, dh, min_h, dz_ref, max_z;
         square_horizontal=true,
@@ -139,9 +207,28 @@ function build_convolutional_coarsening_triples(
 end
 
 """
+    coarsen_fields_3d_block_scalar(fields, fx, fy, fz)
+
+Scalar fallback: Coarsen every 3D field in the `NamedTuple` with [`ArrayUtils.conv3d_block_mean`](@ref).
+Kept as alternate for debugging/comparison.
+"""
+function coarsen_fields_3d_block_scalar(
+    fields::NamedTuple{FN, FV},
+    fx::Int,
+    fy::Int,
+    fz::Int,
+) where {FN, FV <: Tuple}
+    vals = map(arr -> Array(conv3d_block_mean(arr, fx, fy, fz)), values(fields))
+    return NamedTuple{FN}(vals)
+end
+
+"""
     coarsen_fields_3d_block(fields, fx, fy, fz)
 
-Coarsen every 3D field in the `NamedTuple` with [`ArrayUtils.conv3d_block_mean`](@ref).
+DEFAULT: Coarsen every 3D field with optimized BlockwiseStatisticalReductions execution.
+
+Uses `BlockwiseStatisticalReductions.blockwise_mean` directly for 3D block averaging.
+The scalar fallback `coarsen_fields_3d_block_scalar` remains available for debugging and comparison.
 """
 function coarsen_fields_3d_block(
     fields::NamedTuple{FN, FV},
@@ -149,7 +236,7 @@ function coarsen_fields_3d_block(
     fy::Int,
     fz::Int,
 ) where {FN, FV <: Tuple}
-    vals = map(arr -> Array(conv3d_block_mean(arr, fx, fy, fz)), values(fields))
+    vals = map(arr -> bsr_blockwise_mean(arr, fx, fy, fz), values(fields))
     return NamedTuple{FN}(vals)
 end
 
@@ -170,38 +257,7 @@ function coarsen_products_3d_block(
         x = _container_get_field(fields, _field_name_key(x_name))
         y = _container_get_field(fields, _field_name_key(y_name))
         size(x) == size(y) || throw(DimensionMismatch("Fields for product $(out_name) have mismatched sizes"))
-
-        nx, ny, nz = size(x)
-        nxo = div(nx, fx)
-        nyo = div(ny, fy)
-        nzo = div(nz, fz)
-        T = eltype(x)
-        Acc = ArrayUtils._block_reduction_accum_type(T)
-        inv_vol = one(Acc) / Acc(fx * fy * fz)
-        prod_coarse = similar(x, nxo, nyo, nzo)
-
-        @inbounds for k in 1:nzo
-            base_k = (k - 1) * fz + 1
-            for j in 1:nyo
-                base_j = (j - 1) * fy + 1
-                for i in 1:nxo
-                    base_i = (i - 1) * fx + 1
-                    acc = zero(Acc)
-                    for kk in 0:(fz - 1)
-                        z = base_k + kk
-                        for jj in 0:(fy - 1)
-                            yidx = base_j + jj
-                            for ii in 0:(fx - 1)
-                                xi = base_i + ii
-                                acc += Acc(x[xi, yidx, z]) * Acc(y[xi, yidx, z])
-                            end
-                        end
-                    end
-                    prod_coarse[i, j, k] = T(acc * inv_vol)
-                end
-            end
-        end
-        prod_coarse
+        bsr_product_mean(x, y, fx, fy, fz)
     end
     return NamedTuple{PN}(vals)
 end
@@ -371,32 +427,7 @@ function coarsen_products_at_level(
         x = fields[x_name]
         y = fields[y_name]
         size(x) == size(y) || throw(DimensionMismatch("Fields for product $(out_name) have mismatched sizes"))
-        
-        # Coarsen product directly without intermediate allocation
-        nx, ny, nz = size(x)
-        nxo = div(nx, fx)
-        nyo = div(ny, fy)
-        prod_coarse = similar(x, nxo, nyo, nz)
-        
-        Acc = ArrayUtils._block_reduction_accum_type(T)
-        inv_area = one(Acc) / Acc(fx * fy)
-        @inbounds for k in 1:nz
-            for j in 1:nyo
-                base_j = (j - 1) * fy + 1
-                for i in 1:nxo
-                    base_i = (i - 1) * fx + 1
-                    acc = zero(Acc)
-                    for jj in 0:(fy - 1)
-                        for ii in 0:(fx - 1)
-                            acc += Acc(x[base_i + ii, base_j + jj, k]) * Acc(y[base_i + ii, base_j + jj, k])
-                        end
-                    end
-                    prod_coarse[i, j, k] = T(acc * inv_area)
-                end
-            end
-        end
-        
-        out[out_name] = prod_coarse
+        out[out_name] = bsr_product_mean(x, y, fx, fy, 1)
     end
     return out
 end
@@ -419,31 +450,7 @@ function coarsen_products_at_level(
         x = _container_get_field(fields, _field_name_key(x_name))
         y = _container_get_field(fields, _field_name_key(y_name))
         size(x) == size(y) || throw(DimensionMismatch("Fields for product $(out_name) have mismatched sizes"))
-
-        nx, ny, nz = size(x)
-        nxo = div(nx, fx)
-        nyo = div(ny, fy)
-        prod_coarse = similar(x, nxo, nyo, nz)
-
-        T = eltype(x)
-        Acc = ArrayUtils._block_reduction_accum_type(T)
-        inv_area = one(Acc) / Acc(fx * fy)
-        @inbounds for k in 1:nz
-            for j in 1:nyo
-                base_j = (j - 1) * fy + 1
-                for i in 1:nxo
-                    base_i = (i - 1) * fx + 1
-                    acc = zero(Acc)
-                    for jj in 0:(fy - 1)
-                        for ii in 0:(fx - 1)
-                            acc += Acc(x[base_i + ii, base_j + jj, k]) * Acc(y[base_i + ii, base_j + jj, k])
-                        end
-                    end
-                    prod_coarse[i, j, k] = T(acc * inv_area)
-                end
-            end
-        end
-        prod_coarse
+        bsr_product_mean(x, y, fx, fy, 1)
     end
     return NamedTuple{PN}(vals)
 end
@@ -603,10 +610,10 @@ function coarsen_products_moments_horizontal_native(
         y = _container_get_field(fields, _field_name_key(y_name))
         size(x) == size(y) || throw(DimensionMismatch("Fields for product $(out_name) have mismatched sizes"))
         if x_name == y_name
-            _, M2 = ArrayUtils.conv3d_block_mean_M2(x, nh, nh, 1)
+            _, M2 = bsr_blockwise_mean_M2(x, nh, nh, 1)
             M2
         else
-            _, _, C = ArrayUtils.conv3d_block_covariance_C(x, y, nh, nh, 1)
+            _, _, C = bsr_blockwise_covariance_C(x, y, nh, nh, 1)
             C
         end
     end
@@ -693,10 +700,10 @@ function coarsen_products_moments_3d_block(
         y = _container_get_field(fields, _field_name_key(y_name))
         size(x) == size(y) || throw(DimensionMismatch("Fields for product $(out_name) have mismatched sizes"))
         if x_name == y_name
-            _, M2 = ArrayUtils.conv3d_block_mean_M2(x, fx, fy, fz)
+            _, M2 = bsr_blockwise_mean_M2(x, fx, fy, fz)
             M2
         else
-            _, _, C = ArrayUtils.conv3d_block_covariance_C(x, y, fx, fy, fz)
+            _, _, C = bsr_blockwise_covariance_C(x, y, fx, fy, fz)
             C
         end
     end

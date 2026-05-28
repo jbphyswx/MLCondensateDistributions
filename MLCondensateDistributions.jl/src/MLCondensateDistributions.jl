@@ -32,6 +32,8 @@ include("../utils/env_helpers.jl")
 include("../utils/dynamics.jl")
 include("../utils/statistical_methods/StatisticalMethods.jl")
 using .StatisticalMethods: StatisticalMethods
+include("../utils/bsr_wrappers.jl")
+using .BSRWrappers: bsr_blockwise_mean, bsr_product_mean, bsr_product_moments, bsr_blockwise_mean_M2, bsr_blockwise_covariance_C
 include("../utils/coarse_graining.jl")
 using .CoarseGraining: CoarseGraining
 include("../utils/analysis.jl")
