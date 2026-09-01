@@ -43,7 +43,7 @@ Primary goals:
   - train_lux.jl
 - viz/
   - viz.jl (non-plotting namespace + output-path helpers)
-  - ext/CairoMakieExt.jl (plotting methods only)
+  - ext/MLCondensateDistributionsCairoMakieExt.jl (plotting methods only)
 
 ## 3.2 Responsibility boundaries (hard rules)
 - DataHandling: file discovery, Arrow loading, generic column selection, generic table building.
@@ -84,7 +84,7 @@ Actions:
 - experiments/amip_baseline/plot_full_training_diagnostics.jl has many private helpers (`_robust_limits`, `_plot_group_distributions`, `_plot_group_scatter`, `_plot_moment_heatmaps`, etc.)
 
 Actions:
-- Move generic plotting helpers into `ext/CairoMakieExt.jl`.
+- Move generic plotting helpers into `ext/MLCondensateDistributionsCairoMakieExt.jl`.
 - Keep `viz/viz.jl` as the lightweight public namespace and path helper module.
 - Keep script as thin runner: load artifact -> call Viz API.
 
@@ -93,7 +93,7 @@ Actions:
 
 Actions:
 - Keep non-rendering pieces in `utils/analysis.jl`.
-- Move all CairoMakie-dependent plotting methods to `ext/CairoMakieExt.jl`.
+- Move all CairoMakie-dependent plotting methods to `ext/MLCondensateDistributionsCairoMakieExt.jl`.
 - Keep `viz/viz.jl` as the public namespace and lightweight output-path helper layer.
 
 ## 4.3 Script-level helper duplication to remove

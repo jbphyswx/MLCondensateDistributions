@@ -1,0 +1,28 @@
+[deps]
+Aqua = "4c88cf16-eb10-579e-8560-4a9242c79595"
+Arrow = "69666777-d1a9-59fb-9406-91d4454c9d45"
+BlockwiseStatisticalReductions = "8f3a3c1b-9f5c-4b2a-9e3d-5f3c8a9e5b2c"
+ExplicitImports = "7d51a73a-1435-4ff3-83d9-f097790105c7"
+DataFrames = "a93c6f00-e57d-5684-b7b6-d8193f3e46c0"
+Dates = "ade2ca70-3891-5945-98fb-dc099432e06a"
+DimensionalData = "0703355e-b756-11e9-17c0-8b28908087d0"
+HTTP = "cd3eb016-35fb-5094-929b-558a96fad6f3"
+Distributed = "8ba89e20-285c-5b6f-9357-94700520ee1b"
+Flux = "587475ba-b771-5e3f-ad9e-33799f191a9c"
+KernelAbstractions = "63c18a36-062a-441e-b654-da1e3ab1ce7c"
+Lux = "b2108857-7c20-44ae-9111-449ecde12c47"
+OhMyThreads = "67456a42-1dca-4109-a031-0a68de7e3ad5"
+MLCondensateDistributions = "7c54ba8f-093f-4729-83e1-3e38b97e2ff2"
+NCDatasets = "85f8d34a-cbdd-5861-8df4-14fed0d494ab"
+Parquet2 = "98572fba-bba0-415d-956f-fa77e587d26d"
+Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
+Serialization = "9e88b42a-f829-5b0c-bbe9-9e923198166b"
+Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
+SwirlLMCloudBench = "4f4bb049-d08d-4796-8bfd-29fb09dac0f0"
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+Zarr = "0a941bbe-ad1d-11e8-39d9-ab76183a1d99"
+
+[sources]
+MLCondensateDistributions = {path = ".."}
+BlockwiseStatisticalReductions = {url = "https://github.com/jbphyswx/BlockwiseStatisticalReductions.git", rev = "main", subdir = "julia/BlockwiseStatisticalReductions.jl"}
+SwirlLMCloudBench = {url = "https://github.com/jbphyswx/SwirlLMCloudBench.jl.git", rev = "main"}

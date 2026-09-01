@@ -61,7 +61,7 @@ From [src/MLCondensateDistributions.jl](src/MLCondensateDistributions.jl):
 
 ## Notes
 
-- The diagnostics plotting hook is extension-based and provided by [ext/CairoMakieExt.jl](ext/CairoMakieExt.jl) when CairoMakie is available.
+- The diagnostics plotting hook is extension-based and provided by [ext/MLCondensateDistributionsCairoMakieExt.jl](ext/MLCondensateDistributionsCairoMakieExt.jl) when CairoMakie is available.
 - Documentation for lower-level utilities is in [utils/README.md](utils/README.md).
 - How GoogleLES `.arrow` generation works (z-mask, per-span Zarr loads, materialization): [docs/googleles_build_tabular.md](docs/googleles_build_tabular.md).
 - GoogleLES Zarr `size` / `chunks` / `_ARRAY_DIMENSIONS` axis conventions (480=z, 73=t, permutation rule): [docs/googleles_zarr_layout.md](docs/googleles_zarr_layout.md).
