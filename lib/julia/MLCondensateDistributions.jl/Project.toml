@@ -7,6 +7,7 @@ projects = ["test", "docs", "examples"]
 
 [deps]
 BlockwiseStatisticalReductions = "8f3a3c1b-9f5c-4b2a-9e3d-5f3c8a9e5b2c"
+ComputationalBackends = "5c6e2104-4040-447f-8fc0-66ec2223b019"
 DataFrames = "a93c6f00-e57d-5684-b7b6-d8193f3e46c0"
 Dates = "ade2ca70-3891-5945-98fb-dc099432e06a"
 DimensionalData = "0703355e-b756-11e9-17c0-8b28908087d0"
@@ -34,6 +35,7 @@ OhMyThreads = "67456a42-1dca-4109-a031-0a68de7e3ad5"
 [sources]
 BlockwiseStatisticalReductions = {rev = "main", subdir = "julia/BlockwiseStatisticalReductions.jl", url = "https://github.com/jbphyswx/BlockwiseStatisticalReductions.git"}
 SwirlLMCloudBench = {rev = "main", url = "https://github.com/jbphyswx/SwirlLMCloudBench.jl.git"}
+ComputationalBackends = {url = "https://github.com/jbphyswx/ComputationalBackends.jl"}
 
 [extensions]
 MLCondensateDistributionsCairoMakieExt = ["CairoMakie", "Printf"]
