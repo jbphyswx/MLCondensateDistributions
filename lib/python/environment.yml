@@ -3,11 +3,12 @@ channels:
   - pytorch
   - conda-forge
 dependencies:
-  - python>=3.10,<3.14
+  - python>=3.11
   - pytorch::pytorch
   - pandas
   - numpy
   - pyarrow
+  - scipy
   - matplotlib
   - pytest
   - pip

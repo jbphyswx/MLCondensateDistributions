@@ -1,7 +1,6 @@
 using Test: Test
 
-include("../utils/dynamics.jl")
-using .Dynamics: Dynamics
+using MLCondensateDistributions: Dynamics
 using Statistics: Statistics
 
 Test.@testset "Dynamics TKE helpers" begin

@@ -1,7 +1,6 @@
 using Test: Test
 
-include("../utils/workflow_state.jl")
-using .WorkflowState: WorkflowState
+using MLCondensateDistributions: WorkflowState
 
 Test.@testset "Workflow state manifest" begin
     temp_path = joinpath(@__DIR__, "workflow_state_test.tsv")

@@ -1,91 +1,108 @@
 """
 MLCondensateDistributions
 
-Package for generating coarse-grained LES training data and training Lux models
-for condensate and moment targets.
+Subgrid condensate distributions learned from high-resolution data.
 
-Main exported surfaces:
-- Data/build modules: `Paths`, `WorkflowState`, `Dynamics`, `StatisticalMethods`,
-  `CoarseGraining`, `DatasetBuilder`, `GoogleLES`, `cfSites`.
-- Training/model APIs: `CondensateMLP`, `load_processed_data`,
-  `standardize_data`, `train_model`.
+Exported surfaces:
+- The moment algebra: `Vocabulary`, `Quantities`, `Conditions`, `Schema`.
+- Data sources: `Grids`, `Sources`.
+- Reduction and storage: `Reduce`, `Store`.
+- Reference parameterisations: `Closures`, and `ClosureInputs` to feed them from a stored row.
+- Learned closures: `Features` and `Targets`, the dimensionless groups a model reads from a stored row
+  and the subgrid relations it predicts; `Split`, which divides a table by case; `Training`, the loss
+  and skill metrics, framework-free.
+- Addressing and bookkeeping: `Depot`, `WorkflowState`, `EnvHelpers`.
+- Diagnostics and analysis: `Dynamics`, `DataHandling`, `Analysis`, `Common`, `Viz`.
+- Training/model APIs: `CondensateMLP`, `load_processed_data`, `standardize_data`, `train_model`.
 - Optional diagnostics hook: `write_training_diagnostics`.
-
-GoogleLES Zarr axis conventions (`size`/`chunks` vs `_ARRAY_DIMENSIONS`): see `docs/googleles_zarr_layout.md`.
+- Task-parallel fan-out over files, timesteps or cases.
 """
 module MLCondensateDistributions
 
 using Random: Random
 using Dates: Dates
-using BlockwiseStatisticalReductions: BlockwiseStatisticalReductions  # bound so the re-export below is valid
-
-const MLCondensateDistributionsDefaults = (;
-  
-)
 
 include("types.jl")
+include("depot.jl")
+using .Depot: Depot
+include("vocabulary.jl")
+using .Vocabulary: Vocabulary
+include("quantities.jl")
+using .Quantities: Quantities
+include("conditions.jl")
+using .Conditions: Conditions
+include("schema.jl")
+using .Schema: Schema
+include("grid.jl")
+using .Grids: Grids
+include("sources.jl")
+using .Sources: Sources
+include("reduce.jl")
+using .Reduce: Reduce
+include("store.jl")
+using .Store: Store
+include("closures.jl")
+using .Closures: Closures
+include("closure_inputs.jl")
+using .ClosureInputs: ClosureInputs
+include("constraints.jl")
+using .Constraints: Constraints
+include("learned_closures.jl")
+using .LearnedClosures: LearnedClosures
+include("features.jl")
+using .Features: Features
+include("targets.jl")
+using .Targets: Targets
+include("columns.jl")
+using .Columns: Columns
+include("split.jl")
+using .Split: Split
+include("partial.jl")
+using .Partial: Partial
+include("multisource.jl")
+using .MultiSource: MultiSource
+include("training.jl")
+using .Training: Training
+include("artifacts.jl")
+using .Artifacts: Artifacts
 
-# 1. Physical Utilities (Fundamental building blocks)
-include("../utils/paths.jl")
 include("../utils/workflow_state.jl")
 include("../utils/env_helpers.jl")
 include("../utils/dynamics.jl")
-include("../utils/statistical_methods/StatisticalMethods.jl")
-using .StatisticalMethods: StatisticalMethods
-include("../utils/bsr_wrappers.jl")
-include("../utils/coarse_graining.jl")
-using .CoarseGraining: CoarseGraining
 include("../utils/analysis.jl")
-
-# 2. Dataset Logic Hub (Used by data source modules)
-include("../utils/dataset_builder.jl")
-using .DatasetBuilder: ReductionSpecs
-
-# 3. Data Source Modules (Provide source-specific loaders and 'build_tabular' methods)
-include("../utils/GoogleLES.jl")
-include("../utils/cfSites.jl")
-
-# 4. Training and Models
-include("../utils/build_training_common.jl")
-include("../utils/build_training_data.jl")
 include("../utils/dataloader.jl")
 include("../utils/data_handling.jl")
-
-# `CondensateMLP` (models.jl) and `train_model` (utils/train_lux.jl) are ML-framework-specific and live
-# in MLCondensateDistributionsLuxExt, so the core stays framework-agnostic (Flux, a hand-rolled net,
-# etc. can each supply their own extension). Core exposes fallbacks that error until an ML-backend
-# extension is loaded (currently via `using Lux`).
-CondensateMLP(args...; kwargs...) =
-    error("`CondensateMLP` requires an ML-backend extension — run `using Lux` to load MLCondensateDistributionsLuxExt.")
-train_model(args...; kwargs...) =
-    error("`train_model` requires an ML-backend extension — run `using Lux` to load MLCondensateDistributionsLuxExt.")
-
-# 5. Common utilities (generic data/I/O operations)
 include("../utils/common.jl")
-
-# 6. Visualization helpers
 include("../viz/viz.jl")
+
+# Building and fitting a network is framework-specific and lives in an ML-backend extension, so the
+# core stays framework-agnostic. These throw until one is loaded.
+for f in (:CondensateMLP, :build_model, :build_masked_model, :build_anchored_model,
+          :build_column_transformer, :train_model, :marginal_prediction, :consistency_loss,
+          :rollout)
+    @eval $f(args...; kwargs...) = error(
+        "`", $(String(f)), "` requires an ML-backend extension — run `using Lux` to load ",
+        "MLCondensateDistributionsLuxExt. Training additionally needs an automatic-differentiation ",
+        "package for the `ad` backend you pass, such as Zygote for `Lux.AutoZygote()`.")
+end
 
 """
 	write_training_diagnostics(args...)
 
-Extension hook for optional plotting diagnostics.
-By default this is a no-op and returns `nothing`.
-When CairoMakie is available and the extension is loaded, a more specific
-method is provided by the extension.
+Extension hook for plotting diagnostics; a no-op returning `nothing` until an extension supplies a
+more specific method.
 """
 write_training_diagnostics(args...) = nothing
 
-# Export submodules for use in experiments
-export Paths, WorkflowState, Dynamics, StatisticalMethods, CoarseGraining, DatasetBuilder, GoogleLES, cfSites
-export BlockwiseStatisticalReductions  # Re-export for advanced users
-export TabularBuildOptions, tabular_build_options_from_env, tabular_options_with, tabular_build_options_summary
-export ReductionSpecs
-export DataHandling, Analysis, EnvHelpers, Common
-export Viz
-export CondensateMLP, load_processed_data, standardize_data, train_model
+export Depot, Vocabulary, Quantities, Conditions, Schema
+export Grids, Sources, Reduce, Store, Closures, ClosureInputs
+export Features, Targets, Split, Training, Artifacts, Constraints, LearnedClosures, Partial, Columns
+export MultiSource
+export WorkflowState, Dynamics, EnvHelpers
+export DataHandling, Analysis, Common, Viz
+export CondensateMLP, build_model, build_masked_model, load_processed_data, standardize_data,
+    train_model
 export write_training_diagnostics
-# Task-parallel pipeline execution (fan-out over files/timesteps/cases)
 export AbstractParallelBackend, SerialParallelBackend, ThreadsParallelBackend,
     OhMyThreadsParallelBackend, DistributedParallelBackend, AutoParallelBackend,
     parallel_map, parallel_foreach

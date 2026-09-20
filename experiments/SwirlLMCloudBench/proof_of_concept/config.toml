@@ -1,0 +1,24 @@
+# Depot root. Overridden by MLCD_DATA_ROOT.
+data_root = "../../../data"
+
+[case]
+site_id = 10
+month = 1
+experiment = "amip"
+
+[bounded]
+max_timesteps = 2
+
+[reduction]
+# Physical horizontal window sizes, metres. Resolved against the source grid.
+horizontal_extents_m = [200.0, 400.0, 800.0, 1600.0, 3200.0, 6000.0]
+max_vertical_extent_m = 400.0
+sample_sets = ["all", "cloud"]
+# Condensate threshold for a cloudy sample. Omitted here, so the dataset's own published value is
+# used -- the one its `cloud_fraction` output is defined by. Uncomment to override.
+# cloud_threshold_qc = 1e-6
+
+[figures]
+# height bands in the variance-vs-scale figure; fewer distinct levels than this
+# gives one panel per level rather than empty panels
+bands = 3

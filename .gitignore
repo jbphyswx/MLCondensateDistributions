@@ -24,6 +24,7 @@ docs/build/
 docs/site/
 docs/src/config.md
 
+Manifest*.toml
 /Manifest*.toml
 */Manifest*.toml  # docs, test
 .buildkite/PrecompileCI/Manifest*.toml
@@ -34,6 +35,19 @@ Artifacts.toml
 # ignore vscode and macos artifacts
 *.vscode
 *.DS
+
+# OS / editor noise
+.DS_Store
+*~
+*.swp
+*.lock
+*dask-worker-space*
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
 
 # ignore simulation outputs
 *.json
@@ -57,6 +71,18 @@ Artifacts.toml
 *.csv
 *.gif
 *.pdf
+*.tsv
+
+# data
+data/**/*.nc
+data/**/*.zarr
+data/**/*.csv
+data/**/*.tsv
+data/**/*.parquet
+data/**/*.pt
+data/**/*.jls
+data/**/*.json
+data/**/*.jsonl
 
 # misc
 .DS_Store

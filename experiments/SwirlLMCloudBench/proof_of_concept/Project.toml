@@ -1,0 +1,27 @@
+[deps]
+BlockwiseStatisticalReductions = "8f3a3c1b-9f5c-4b2a-9e3d-5f3c8a9e5b2c"
+CairoMakie = "13f3f980-e62b-5c42-98c6-ff1f3baf88f0"
+DataFrames = "a93c6f00-e57d-5684-b7b6-d8193f3e46c0"
+MLCondensateDistributions = "7c54ba8f-093f-4729-83e1-3e38b97e2ff2"
+MLCondensateDistributionsSwirlLMCloudBench = "1f0a5d3e-6b2c-4a91-8d47-3e5c9b71a204"
+Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
+Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
+SwirlLMCloudBench = "4f4bb049-d08d-4796-8bfd-29fb09dac0f0"
+TOML = "fa267f1f-6049-4f14-aa54-33bafae1ed76"
+Zarr = "0a941bbe-ad1d-11e8-39d9-ab76183a1d99"
+
+[sources]
+BlockwiseStatisticalReductions = {url = "https://github.com/jbphyswx/BlockwiseStatisticalReductions.git", rev = "main", subdir = "julia/BlockwiseStatisticalReductions.jl"}
+MLCondensateDistributions = {path = "../../../lib/julia/MLCondensateDistributions.jl"}
+MLCondensateDistributionsSwirlLMCloudBench = {path = "../../../data/sources/SwirlLMCloudBench/lib/julia/MLCondensateDistributionsSwirlLMCloudBench.jl"}
+SwirlLMCloudBench = {url = "https://github.com/jbphyswx/SwirlLMCloudBench.jl.git", rev = "main"}
+
+[compat]
+BlockwiseStatisticalReductions = "0.1"
+CairoMakie = "0.15"
+DataFrames = "1"
+MLCondensateDistributions = "0.1"
+MLCondensateDistributionsSwirlLMCloudBench = "0.1"
+SwirlLMCloudBench = "0.1"
+Zarr = "0.9, 0.10"
+julia = "1.11"

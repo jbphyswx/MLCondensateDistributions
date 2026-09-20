@@ -209,6 +209,7 @@ and diagnostics path.
 """
 function train_model(
     data_dir::String;
+    model_dir::String,
     feature_cols::Vector{Symbol} = [:qt, :theta_li, :p, :rho, :w, :tke, :domain_h, :resolution_z],
     target_cols::Vector{Symbol} = [:q_liq, :q_ice],
     epochs::Int = 100,
@@ -229,7 +230,7 @@ function train_model(
     phase_presence_prob_threshold::Float32 = 0.5f0,
     log_every_n_batches::Int = 100,
 )
-    train_fraction <= 0 || train_fraction >= 1 && error("train_fraction must be strictly between 0 and 1")
+    (train_fraction <= 0 || train_fraction >= 1) && error("train_fraction must be strictly between 0 and 1")
 
     @info "Loading data from $data_dir..."
     X_raw, Y_raw = load_processed_data(data_dir, feature_cols, target_cols)
@@ -368,7 +369,6 @@ function train_model(
     ps = best_ps
     @info "Restored best validation checkpoint" best_epoch best_test_loss
 
-    model_dir = Paths.model_data_dir()
     mkpath(model_dir)
 
     save_path = joinpath(model_dir, model_name)
@@ -448,9 +448,4 @@ function train_model(
     end
 
     return (model=model, ps=ps, st=st, μ=μ, σ=σ, μy=μy, σy=σy, best_epoch=best_epoch, best_test_loss=best_test_loss, metrics=metrics, diagnostics_dir=diagnostics_dir)
-end
-
-# Check if script is run directly
-if abspath(PROGRAM_FILE) == @__FILE__
-    train_model(Paths.experiment_data_dir("amip_baseline"))
 end

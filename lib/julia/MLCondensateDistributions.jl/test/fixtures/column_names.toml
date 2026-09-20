@@ -1,0 +1,110 @@
+# Cross-language contract for the stored column grammar.
+#
+# The Julia and Python implementations of column_name / parse_column must both reproduce every case
+# here exactly. Read with the Julia stdlib `TOML` and the Python stdlib `tomllib`.
+
+schema_version = "mlcd-tabular-1"
+moment_convention = "population"
+
+# Columns that must be rejected: empty parts, wrong factor counts, unknown prefixes, unknown fields.
+rejected_columns = [
+    "n__",
+    "__cloud",
+    "mean_qt_ql",
+    "m2_qt",
+    "m3_qt_qt",
+    "m2_qt_qt__a__b",
+    "wat_qt",
+    "mean_notafield",
+]
+
+[[cases]]
+kind = "count"
+set = "all"
+column = "n"
+
+[[cases]]
+kind = "count"
+set = "cloud"
+column = "n__cloud"
+
+[[cases]]
+kind = "mean"
+field = "qt"
+set = "all"
+column = "mean_qt"
+
+[[cases]]
+kind = "mean"
+field = "thetali"
+set = "all"
+column = "mean_thetali"
+
+[[cases]]
+kind = "mean"
+field = "ql"
+set = "cloud"
+column = "mean_ql__cloud"
+
+[[cases]]
+kind = "moment"
+fields = ["qt", "qt"]
+set = "all"
+column = "m2_qt_qt"
+
+[[cases]]
+kind = "moment"
+fields = ["qt", "thetali"]
+set = "all"
+column = "m2_qt_thetali"
+
+# factor order is not part of the identity: this must give the same column as the case above
+[[cases]]
+kind = "moment"
+fields = ["thetali", "qt"]
+set = "all"
+column = "m2_qt_thetali"
+
+[[cases]]
+kind = "moment"
+fields = ["w", "w"]
+set = "cloud"
+column = "m2_w_w__cloud"
+
+[[cases]]
+kind = "moment"
+fields = ["w", "w", "w"]
+set = "all"
+column = "m3_w_w_w"
+
+[[cases]]
+kind = "moment"
+fields = ["w", "thetali", "w"]
+set = "all"
+column = "m3_thetali_w_w"
+
+[[cases]]
+kind = "moment"
+fields = ["w", "qt", "ql"]
+set = "all"
+column = "m3_ql_qt_w"
+
+[[cases]]
+kind = "moment"
+fields = ["qt", "qt", "qt", "qt"]
+set = "all"
+column = "m4_qt_qt_qt_qt"
+
+[[cases]]
+kind = "extremum"
+field = "w"
+which = "max"
+set = "all"
+column = "max_w"
+
+[[cases]]
+kind = "extremum"
+field = "qi"
+which = "min"
+set = "ice"
+column = "min_qi__ice"

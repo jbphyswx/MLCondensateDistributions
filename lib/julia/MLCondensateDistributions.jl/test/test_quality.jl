@@ -1,16 +1,14 @@
-using Aqua
-using ExplicitImports
+using Aqua: Aqua
+using ExplicitImports: ExplicitImports
 using MLCondensateDistributions: MLCondensateDistributions
+using Test: Test
 
-# MLCondensateDistributions is an application with many heavy dependencies and submodules, so
-# `ambiguities`/`piracies` are dominated by upstream packages and are not meaningful here; we check
-# the invariants that matter for an app: no stale/missing-compat deps, consistent project files,
-# no undefined exports, and clean explicit imports.
-@testset "Aqua quality" begin
+# `ambiguities` and `piracies` are dominated by upstream packages here.
+Test.@testset "Aqua" begin
     Aqua.test_all(MLCondensateDistributions; ambiguities = false, piracies = false)
 end
 
-@testset "ExplicitImports" begin
-    @test ExplicitImports.check_no_implicit_imports(MLCondensateDistributions) === nothing
-    @test ExplicitImports.check_no_stale_explicit_imports(MLCondensateDistributions) === nothing
+Test.@testset "ExplicitImports" begin
+    Test.@test ExplicitImports.check_no_implicit_imports(MLCondensateDistributions) === nothing
+    Test.@test ExplicitImports.check_no_stale_explicit_imports(MLCondensateDistributions) === nothing
 end

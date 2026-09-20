@@ -1,0 +1,24 @@
+features = ["Q1", "rh", "log_sigmas_over_qsl", "qc_over_sigmas", "delta_eq", "r_ws", "w_over_sigmaw", "log_aspect", "log_z_over_dx", "log_p", "log_dx", "s_iw"]
+reads = ["mean_qt", "mean_thetali", "mean_p", "m2_qt_qt", "m2_qt_thetali", "m2_thetali_thetali", "mean_qc", "m2_w_w", "m2_qt_w", "m2_thetali_w", "mean_w", "dz", "extent_x", "z", "mean_ta"]
+created_utc = "2026-09-18T16:54:00.769"
+notes = "SwirlLM blocks, 3 case(s), 19936 training rows"
+targets = ["cloud_fraction_fixed", "sigma_qc", "r_w_qc", "r_qc_qt"]
+target_kinds = ["fraction", "spread", "correlation", "correlation"]
+predicts = ["n__cloudfixed", "m2_qc_qc", "m2_qc_w", "m2_qc_qt"]
+artifact_version = "mlcd-model-1"
+
+[metrics]
+r_qc_qt = "54.64693069458008"
+train_loss = "978.8985748291016"
+cloud_fraction_fixed = "0.10627433657646179"
+sigma_qc = "986.5462646484375"
+holdout_loss = "1085.9287"
+r_w_qc = "44.6292724609375"
+
+[hyperparameters]
+hidden = "[64, 64]"
+epochs = "150"
+lr = "0.003"
+seed = "1"
+activation = "relu"
+batchsize = "2048"

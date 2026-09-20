@@ -1,20 +1,18 @@
 """
 Persistence helpers for workflow bookkeeping.
 
-This stores small TSV manifests under the package-wide data directory so
-repeated bootstrap runs can skip simulations that were already checked.
+Small TSV manifests recording which simulations a workflow has already checked, so repeated runs can
+skip them. The caller supplies the directory; nothing here knows where a depot is.
 """
 module WorkflowState
 
 using Dates: Dates
 
-include("paths.jl")
-using .Paths
-
 export checked_cases_path, case_key, load_checked_cases, record_checked_case!, was_checked
 
-"""Return the TSV manifest path for a named workflow."""
-checked_cases_path(workflow::AbstractString="amip_baseline") = joinpath(Paths.workflow_cache_root(), "$(workflow)_checked.tsv")
+"""Return the TSV manifest path for a named workflow under `cache_dir`."""
+checked_cases_path(cache_dir::AbstractString, workflow::AbstractString="amip_baseline") =
+    joinpath(cache_dir, "$(workflow)_checked.tsv")
 
 """Build the stable key used to identify a site/month/experiment case."""
 case_key(site_id::Integer, month::Integer, experiment::AbstractString) = "$(site_id)|$(month)|$(experiment)"
