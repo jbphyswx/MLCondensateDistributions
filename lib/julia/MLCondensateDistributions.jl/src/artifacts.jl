@@ -7,15 +7,15 @@ with its weights. An artifact is a directory holding both:
 ```
 <name>/
 ├── manifest.toml    what it reads, what it predicts, how it was fitted, what it scored
-└── weights.jls      the fitted parameters and states
+└── model.jls        the network as built, with its fitted parameters and states
 ```
 
-The manifest is text so it can be read without loading anything, and it carries the feature and target
-specs, so a saved network cannot be fed the wrong columns in the wrong order. `load` rebuilds the specs
-from it and refuses a manifest whose version it does not know.
+The manifest is text, so a listing of many runs reads it directly. It carries the feature and target
+specs, and `load` rebuilds those, which keeps a saved network fed the columns it was fitted on in the
+order it was fitted on them.
 
-The weights are opaque: the format belongs to whichever framework produced them, and only that
-framework needs to read them back.
+`model.jls` holds the network object beside its weights, so the two stay matched and `load` hands back
+something ready to call. Its format belongs to whichever framework produced it.
 """
 module Artifacts
 
@@ -32,26 +32,27 @@ export save, load, manifest, ARTIFACT_VERSION
 const ARTIFACT_VERSION = "mlcd-model-1"
 
 const MANIFEST = "manifest.toml"
-const WEIGHTS = "weights.jls"
+const PAYLOAD = "model.jls"
 
 """
-    save(dir, fspec, tspec, weights; hyperparameters = (;), metrics = (;), notes = "")
+    save(dir, fspec, tspec, model, weights; hyperparameters = (;), metrics = (;), notes = "")
 
 Write a trained network to `dir`, and return `dir`.
 
-`weights` is whatever the framework needs to rebuild the fitted model — for Lux, the parameters and
-states. `hyperparameters` and `metrics` are recorded as text so a directory of runs can be compared
-without loading any of them.
+`model` is the network as built, and `weights` its fitted parameters and states. Both are serialised
+together, so `load` returns a model the weights fit.
 
-The write is atomic: the weights land at a temporary name and are moved into place, so an interrupted
-save never leaves a manifest pointing at half a file.
+`hyperparameters` and `metrics` are recorded in the manifest as text, which a listing of many runs
+reads directly.
+
+The write is atomic: the payload lands at a temporary name and is moved into place.
 """
-function save(dir::AbstractString, fspec::FeatureSpec, tspec::TargetSpec, weights;
+function save(dir::AbstractString, fspec::FeatureSpec, tspec::TargetSpec, model, weights;
               hyperparameters = (;), metrics = (;), notes::AbstractString = "")
     mkpath(dir)
-    tmp = joinpath(dir, WEIGHTS * ".writing")
-    Serialization.serialize(tmp, weights)
-    mv(tmp, joinpath(dir, WEIGHTS); force = true)
+    tmp = joinpath(dir, PAYLOAD * ".writing")
+    Serialization.serialize(tmp, (; model, weights))
+    mv(tmp, joinpath(dir, PAYLOAD); force = true)
 
     open(joinpath(dir, MANIFEST), "w") do io
         TOML.print(io, Dict(
@@ -86,17 +87,20 @@ function manifest(dir::AbstractString)
 end
 
 """
-    load(dir) -> (; fspec, tspec, weights, manifest)
+    load(dir) -> (; fspec, tspec, model, weights, manifest)
 
-Read a saved network back, with the specs rebuilt from the manifest rather than supplied by the
-caller — so the feature groups a model is given are the ones it was fitted on, in that order.
+Read a saved network back: the model as built, its fitted parameters and states, and the specs the
+manifest records.
+
+The specs come from the manifest, so the feature groups a model is given are the ones it was fitted on,
+in that order.
 """
 function load(dir::AbstractString)
     m = manifest(dir)
     fspec = FeatureSpec(Symbol.(m["features"]))
     tspec = TargetSpec(Symbol.(m["targets"]))
-    weights = Serialization.deserialize(joinpath(dir, WEIGHTS))
-    return (; fspec, tspec, weights, manifest = m)
+    payload = Serialization.deserialize(joinpath(dir, PAYLOAD))
+    return (; fspec, tspec, payload.model, payload.weights, manifest = m)
 end
 
 end # module

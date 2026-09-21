@@ -23,3 +23,9 @@ broadcast. Treat them as profiles, not fields.
 
 **This is the source for the mixed-phase closures.** It carries `n_ice`, `n_snow` and `n_graupel`
 alongside the mixing ratios, so a phase relaxation time can be computed rather than assumed.
+
+
+The package handles all machinery, though local data are of course not git stored and can be accessed via local paths (we should probably support env flag or some sort of preferences or toml for this idk.) 
+
+
+We MUST ensure our analysis respects both the `good` case list and the z_tops chosen to avoid anomalous ice polluting the data.

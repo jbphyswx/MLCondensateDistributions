@@ -163,7 +163,7 @@ function train(rows::DataFrames.DataFrame; groups = GROUPS, targets = TARGETS,
     if name !== nothing
         dir = MLCD.Artifacts.save(
             normpath(joinpath(@__DIR__, "..", "..", "architectures", String(name))),
-            fspec, tspec, (; out.parameters, out.states);
+            fspec, tspec, model, (; out.parameters, out.states);
             hyperparameters = (; hidden, activation, epochs, batchsize, lr, seed),
             metrics = merge((; holdout_loss = score.loss, train_loss = out.history[end]),
                             NamedTuple(Symbol(n) => p for (n, p) in

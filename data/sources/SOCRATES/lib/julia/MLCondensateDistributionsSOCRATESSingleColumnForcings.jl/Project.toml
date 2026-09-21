@@ -1,0 +1,24 @@
+name = "MLCondensateDistributionsSOCRATESSingleColumnForcings"
+uuid = "8337f30a-7e18-45f4-b307-21d6dfd0b032"
+authors = ["Jordan Benjamin"]
+version = "0.1.0"
+
+[workspace]
+projects = ["test"]
+
+[deps]
+BlockwiseStatisticalReductions = "8f3a3c1b-9f5c-4b2a-9e3d-5f3c8a9e5b2c"
+MLCondensateDistributions = "7c54ba8f-093f-4729-83e1-3e38b97e2ff2"
+SOCRATESSingleColumnForcings = "efca6b66-9b98-11ed-1a32-7b7cdccd517a"
+Zarr = "0a941bbe-ad1d-11e8-39d9-ab76183a1d99"
+
+[sources]
+BlockwiseStatisticalReductions = {url = "https://github.com/jbphyswx/BlockwiseStatisticalReductions.git", rev = "main", subdir = "julia/BlockwiseStatisticalReductions.jl"}
+MLCondensateDistributions = {path = "../../../../../../lib/julia/MLCondensateDistributions.jl"}
+
+[compat]
+BlockwiseStatisticalReductions = "0.1"
+MLCondensateDistributions = "0.1"
+SOCRATESSingleColumnForcings = "0.16"
+Zarr = "0.9, 0.10, 0.11"
+julia = "1.11"

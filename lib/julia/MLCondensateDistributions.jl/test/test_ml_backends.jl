@@ -147,6 +147,26 @@ Test.@testset "An invalid entry contributes no gradient" begin
     Test.@test weights_of(grad(masked, wild)) ≈ base atol = 1e-12
 end
 
+Test.@testset "A fitted network survives a round trip and predicts the same thing" begin
+    # the store keeps the model beside its weights, so what comes back is callable without the caller
+    # remembering how it was built
+    X, Y, valid, kinds, counts, fspec, tspec = synthetic()
+    model = MLCD.build_column_transformer(fspec, tspec; d_model = 8, layers = 1, heads = 2)
+    ps, st = Lux.setup(Random.MersenneTwister(12), model)
+
+    profile = reshape(X, size(X, 1), 1, size(X, 2))       # one level, many columns
+    level = trues(1, size(X, 2))
+    before, _ = model((profile, level), ps, st)
+
+    mktempdir() do root
+        dir = MLCD.Artifacts.save(joinpath(root, "t"), fspec, tspec, model, (; ps, st))
+        back = MLCD.Artifacts.load(dir)
+        after, _ = back.model((profile, level), back.weights.ps, back.weights.st)
+        Test.@test after ≈ before rtol = 1e-12
+        Test.@test back.fspec.groups == collect(fspec.groups)
+    end
+end
+
 Test.@testset "A diverged run stops instead of reporting a fitted model" begin
     X, Y, valid, kinds, counts, fspec, tspec = synthetic()
     model = MLCD.build_model(fspec, tspec; hidden = [8])
