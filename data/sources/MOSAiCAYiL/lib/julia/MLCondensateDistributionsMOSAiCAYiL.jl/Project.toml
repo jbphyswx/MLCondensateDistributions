@@ -1,7 +1,7 @@
 name = "MLCondensateDistributionsMOSAiCAYiL"
 uuid = "76fe8b8f-a437-4229-99db-31eed900f40f"
-authors = ["Jordan Benjamin"]
 version = "0.1.0"
+authors = ["Jordan Benjamin"]
 
 [workspace]
 projects = ["test"]
@@ -13,9 +13,9 @@ MOSAiCAYiL = "7147eef5-9ac3-41de-95f6-4171e6dd1b45"
 Zarr = "0a941bbe-ad1d-11e8-39d9-ab76183a1d99"
 
 [sources]
-BlockwiseStatisticalReductions = {url = "https://github.com/jbphyswx/BlockwiseStatisticalReductions.git", rev = "main", subdir = "julia/BlockwiseStatisticalReductions.jl"}
+BlockwiseStatisticalReductions = {rev = "main", subdir = "julia/BlockwiseStatisticalReductions.jl", url = "https://github.com/jbphyswx/BlockwiseStatisticalReductions.git"}
 MLCondensateDistributions = {path = "../../../../../../lib/julia/MLCondensateDistributions.jl"}
-MOSAiCAYiL = {subdir = "lib/julia/MOSAiCAYiL.jl", url = "https://github.com/jbphyswx/MOSAiC_AYiL.git"}
+MOSAiCAYiL = {rev = "main", subdir = "lib/julia/MOSAiCAYiL.jl", url = "https://github.com/jbphyswx/MOSAiC_AYiL.git"}
 
 [compat]
 BlockwiseStatisticalReductions = "0.1"

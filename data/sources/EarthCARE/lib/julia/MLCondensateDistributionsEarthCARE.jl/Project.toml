@@ -1,7 +1,7 @@
 name = "MLCondensateDistributionsEarthCARE"
 uuid = "b42729f7-d60e-4307-90fb-2a5908eaed95"
-authors = ["Jordan Benjamin"]
 version = "0.1.0"
+authors = ["Jordan Benjamin"]
 
 [workspace]
 projects = ["test"]
@@ -13,8 +13,8 @@ MLCondensateDistributions = "7c54ba8f-093f-4729-83e1-3e38b97e2ff2"
 Zarr = "0a941bbe-ad1d-11e8-39d9-ab76183a1d99"
 
 [sources]
-BlockwiseStatisticalReductions = {url = "https://github.com/jbphyswx/BlockwiseStatisticalReductions.git", rev = "main", subdir = "julia/BlockwiseStatisticalReductions.jl"}
-EarthCARE = {subdir = "lib/julia/EarthCARE.jl", url = "https://github.com/jbphyswx/EarthCARE.git"}
+BlockwiseStatisticalReductions = {rev = "main", subdir = "julia/BlockwiseStatisticalReductions.jl", url = "https://github.com/jbphyswx/BlockwiseStatisticalReductions.git"}
+EarthCARE = {rev = "main", subdir = "lib/julia/EarthCARE.jl", url = "https://github.com/jbphyswx/EarthCARE.git"}
 MLCondensateDistributions = {path = "../../../../../../lib/julia/MLCondensateDistributions.jl"}
 
 [compat]
